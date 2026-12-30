@@ -1,0 +1,29 @@
+{
+  "version": "1.3.7",
+  "description": "Local-first zero-trust native SSH desktop client",
+  "homepage": "https://pandasir.github.io/ssh-guard/",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/pandasir/ssh-guard/releases/download/v1.3.7/SSH-Guard-Windows-amd64-portable.exe#/SSH-Guard.exe",
+      "hash": "202db118bf8f616015c4f786aff82f68dff1f4bb4766e7d225d2b2675a187474"
+    }
+  },
+  "bin": "SSH-Guard.exe",
+  "shortcuts": [
+    [
+      "SSH-Guard.exe",
+      "SSH-Guard"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/pandasir/ssh-guard"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/pandasir/ssh-guard/releases/download/v$version/SSH-Guard-Windows-amd64-portable.exe#/SSH-Guard.exe"
+      }
+    }
+  }
+}
