@@ -1,0 +1,55 @@
+name: Sync SSH-Guard
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+
+permissions:
+  contents: write
+
+concurrency: sync-ssh-guard
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Verify release and update bucket/ssh-guard.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: SSH-Guard-Windows-amd64-portable.exe
+          MANIFEST: bucket/ssh-guard.json
+        run: |
+          set -euo pipefail
+          release=$(gh api repos/pandasir/ssh-guard/releases/latest)
+          tag=$(jq -er '.tag_name' <<< "$release")
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${tag#v}
+          digest=$(jq -er --arg name "$ASSET" '.assets[] | select(.name == $name) | .digest' <<< "$release")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          sha=${digest#sha256:}
+          gh release download "$tag" -R pandasir/ssh-guard -p SHA256SUMS.txt -O "$RUNNER_TEMP/SHA256SUMS.txt"
+          grep -Fxq "$sha  $ASSET" "$RUNNER_TEMP/SHA256SUMS.txt"
+
+          current=$(jq -er '.version' "$MANIFEST")
+          jq --arg version "$version" --arg sha "$sha" '
+            .version = $version |
+            .architecture["64bit"].url = (.autoupdate.architecture["64bit"].url | sub("[$]version"; $version)) |
+            .architecture["64bit"].hash = $sha
+          ' "$MANIFEST" > "$RUNNER_TEMP/ssh-guard.json"
+          mv "$RUNNER_TEMP/ssh-guard.json" "$MANIFEST"
+          expected="https://github.com/pandasir/ssh-guard/releases/download/$tag/$ASSET#/SSH-Guard.exe"
+          test "$(jq -r '.architecture["64bit"].url' "$MANIFEST")" = "$expected"
+          if git diff --quiet -- "$MANIFEST"; then
+            echo "SSH-Guard $version is current."
+            exit 0
+          fi
+          dpkg --compare-versions "$version" ge "$current"
+          test "$(gh api repos/pandasir/ssh-guard/releases/latest --jq .tag_name)" = "$tag"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "ssh-guard $version" -- "$MANIFEST"
+          git push origin HEAD:main
